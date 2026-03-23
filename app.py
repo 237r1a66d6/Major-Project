@@ -49,24 +49,6 @@ def load_user(user_id):
     """Load user by ID for Flask-Login"""
     return User.query.get(int(user_id))
 
-@app.before_request
-def before_request():
-    """Redirect unauthenticated users to login on any page access"""
-    # Allow access to static files, login, register, and check-duplicate without authentication
-    allowed_paths = ['/login', '/register', '/static/', '/api/check-duplicate']
-    
-    # Check if current path is allowed
-    if request.path.startswith(tuple(allowed_paths)):
-        return
-    
-    # If user is not authenticated and trying to access protected resource
-    if not current_user.is_authenticated:
-        # If it's an API call, return 401
-        if request.path.startswith('/api/'):
-            return jsonify({'error': 'Unauthorized'}), 401
-        # Otherwise redirect to login
-        return redirect(url_for('register'))
-
 UPLOAD_FOLDER = Path(config['server']['upload_folder'])
 UPLOAD_FOLDER.mkdir(exist_ok=True)
 app.config['UPLOAD_FOLDER'] = UPLOAD_FOLDER
@@ -453,7 +435,7 @@ def register():
 def logout():
     """Handle user logout"""
     logout_user()
-    return redirect(url_for('login'))
+    return redirect(url_for('register'))
 
 @app.route('/api/current-user')
 @login_required
