@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Register - Uvular Disease Detection</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        
+        .container {
+            width: 100%;
+            max-width: 550px;
+        }
+        
+        .register-card {
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 40px rgba(0, 0, 0, 0.2);
+            padding: 40px;
+            animation: slideUp 0.5s ease-out;
+        }
+        
+        @keyframes slideUp {
+            from {
+                opacity: 0;
+                transform: translateY(30px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+        
+        .header {
+            text-align: center;
+            margin-bottom: 30px;
+        }
+        
+        .header h1 {
+            color: #333;
+            font-size: 28px;
+            margin-bottom: 8px;
+        }
+        
+        .header p {
+            color: #666;
+            font-size: 14px;
+        }
+        
+        .form-group {
+            margin-bottom: 18px;
+        }
+        
+        label {
+            display: block;
+            color: #333;
+            font-weight: 600;
+            margin-bottom: 6px;
+            font-size: 14px;
+        }
+        
+        input {
+            width: 100%;
+            padding: 11px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 14px;
+            transition: all 0.3s;
+            font-family: inherit;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: #667eea;
+            box-shadow: 0 0 0 3px rgba(102, 126, 234, 0.1);
+        }
+        
+        .field-hint {
+            font-size: 12px;
+            color: #999;
+            margin-top: 4px;
+        }
+        
+        .validation-result {
+            font-size: 12px;
+            margin-top: 4px;
+            display: none;
+        }
+        
+        .validation-result.error {
+            color: #c33;
+            display: block;
+        }
+        
+        .validation-result.success {
+            color: #3c3;
+            display: block;
+        }
+        
+        .error-message {
+            display: none;
+            background-color: #fee;
+            color: #c33;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            border-left: 4px solid #c33;
+        }
+        
+        .error-message.show {
+            display: block;
+        }
+        
+        .success-message {
+            display: none;
+            background-color: #efe;
+            color: #3c3;
+            padding: 12px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+            font-size: 14px;
+            border-left: 4px solid #3c3;
+        }
+        
+        .success-message.show {
+            display: block;
+        }
+        
+        .register-btn {
+            width: 100%;
+            padding: 12px;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.3s;
+            margin-top: 25px;
+        }
+        
+        .register-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 10px 20px rgba(102, 126, 234, 0.3);
+        }
+        
+        .register-btn:active {
+            transform: translateY(0);
+        }
+        
+        .register-btn:disabled {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+        
+        .register-btn.loading {
+            opacity: 0.7;
+            cursor: not-allowed;
+        }
+        
+        .footer {
+            text-align: center;
+            margin-top: 25px;
+            padding-top: 20px;
+            border-top: 1px solid #e0e0e0;
+        }
+        
+        .footer p {
+            color: #666;
+            font-size: 14px;
+        }
+        
+        .footer a {
+            color: #667eea;
+            text-decoration: none;
+            font-weight: 600;
+            transition: color 0.3s;
+        }
+        
+        .footer a:hover {
+            color: #764ba2;
+        }
+        
+        .password-rules {
+            background: #f5f5f5;
+            border-left: 4px solid #667eea;
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 10px;
+            font-size: 12px;
+            color: #666;
+        }
+        
+        .password-rules li {
+            margin-left: 20px;
+            margin-bottom: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="register-card">
+            <div class="header">
+                <h1>🏥 Create Account</h1>
+                <p>AI-Powered Uvular Disease Detection</p>
+            </div>
+            
+            <div class="register-benefits" style="background: linear-gradient(135deg, #667eea15 0%, #764ba215 100%); border-radius: 8px; padding: 15px; margin-bottom: 25px; border-left: 4px solid #667eea;">
+                <p style="font-size: 13px; color: #555; margin: 0;"><i class="fas fa-check" style="color: #3c3; margin-right: 8px;"></i><strong>Secure</strong> - HIPAA compliant and encrypted</p>
+                <p style="font-size: 13px; color: #555; margin: 8px 0 0 0;"><i class="fas fa-check" style="color: #3c3; margin-right: 8px;"></i><strong>Fast</strong> - AI-powered results in seconds</p>
+                <p style="font-size: 13px; color: #555; margin: 8px 0 0 0;"><i class="fas fa-check" style="color: #3c3; margin-right: 8px;"></i><strong>Easy</strong> - Simple registration process</p>
+            </div>
+            
+            <div class="error-message" id="errorMessage"></div>
+            <div class="success-message" id="successMessage"></div>
+            
+            <form id="registerForm">
+                <div class="form-group">
+                    <label for="name">Full Name</label>
+                    <input 
+                        type="text" 
+                        id="name" 
+                        name="name" 
+                        placeholder="John Doe"
+                        required
+                        minlength="2"
+                    >
+                    <div class="field-hint">Minimum 2 characters</div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="email">Email Address</label>
+                    <input 
+                        type="email" 
+                        id="email" 
+                        name="email" 
+                        placeholder="your@email.com"
+                        required
+                    >
+                    <div class="validation-result" id="emailStatus"></div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="phone">Phone Number</label>
+                    <input 
+                        type="tel" 
+                        id="phone" 
+                        name="phone_number" 
+                        placeholder="+1 (555) 123-4567"
+                        required
+                    >
+                    <div class="field-hint">Minimum 10 digits</div>
+                    <div class="validation-result" id="phoneStatus"></div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <input 
+                        type="password" 
+                        id="password" 
+                        name="password" 
+                        placeholder="Enter a strong password"
+                        required
+                    >
+                    <div class="password-rules">
+                        <strong>Password Requirements:</strong>
+                        <ul>
+                            <li>✓ At least 6 characters long</li>
+                            <li>✓ At least one uppercase letter</li>
+                            <li>✓ At least one number</li>
+                        </ul>
+                    </div>
+                    <div class="validation-result" id="passwordStatus"></div>
+                </div>
+                
+                <div class="form-group">
+                    <label for="confirmPassword">Confirm Password</label>
+                    <input 
+                        type="password" 
+                        id="confirmPassword" 
+                        name="confirm_password" 
+                        placeholder="Re-enter your password"
+                        required
+                    >
+                    <div class="validation-result" id="confirmPasswordStatus"></div>
+                </div>
+                
+                <button type="submit" class="register-btn" id="registerBtn">
+                    Create Account
+                </button>
+            </form>
+            
+            <div class="footer">
+                <p>Already have an account? <a href="/login">Login here</a></p>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const registerForm = document.getElementById('registerForm');
+        const registerBtn = document.getElementById('registerBtn');
+        const errorMessage = document.getElementById('errorMessage');
+        const successMessage = document.getElementById('successMessage');
+        
+        // Validation functions
+        async function validateEmail() {
+            const email = document.getElementById('email').value.trim();
+            const status = document.getElementById('emailStatus');
+            
+            if (!email) {
+                status.textContent = '';
+                status.classList.remove('error', 'success');
+                return false;
+            }
+            
+            try {
+                const response = await fetch('/api/check-duplicate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ email: email })
+                });
+                
+                const data = await response.json();
+                
+                if (!data.email_valid) {
+                    status.textContent = '✗ Invalid email format';
+                    status.classList.remove('success');
+                    status.classList.add('error');
+                    return false;
+                } else if (data.email_exists) {
+                    status.textContent = '✗ Email already registered';
+                    status.classList.remove('success');
+                    status.classList.add('error');
+                    return false;
+                } else {
+                    status.textContent = '✓ Email available';
+                    status.classList.remove('error');
+                    status.classList.add('success');
+                    return true;
+                }
+            } catch (error) {
+                status.textContent = '✗ Validation error';
+                status.classList.remove('success');
+                status.classList.add('error');
+                return false;
+            }
+        }
+        
+        async function validatePhone() {
+            const phone = document.getElementById('phone').value.trim();
+            const status = document.getElementById('phoneStatus');
+            
+            if (!phone) {
+                status.textContent = '';
+                status.classList.remove('error', 'success');
+                return false;
+            }
+            
+            try {
+                const response = await fetch('/api/check-duplicate', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({ phone_number: phone })
+                });
+                
+                const data = await response.json();
+                
+                if (!data.phone_valid) {
+                    status.textContent = '✗ Invalid phone format (minimum 10 digits)';
+                    status.classList.remove('success');
+                    status.classList.add('error');
+                    return false;
+                } else if (data.phone_exists) {
+                    status.textContent = '✗ Phone number already registered';
+                    status.classList.remove('success');
+                    status.classList.add('error');
+                    return false;
+                } else {
+                    status.textContent = '✓ Phone available';
+                    status.classList.remove('error');
+                    status.classList.add('success');
+                    return true;
+                }
+            } catch (error) {
+                status.textContent = '✗ Validation error';
+                status.classList.remove('success');
+                status.classList.add('error');
+                return false;
+            }
+        }
+        
+        function validatePassword() {
+            const password = document.getElementById('password').value;
+            const status = document.getElementById('passwordStatus');
+            
+            if (!password) {
+                status.textContent = '';
+                status.classList.remove('error', 'success');
+                return false;
+            }
+            
+            if (password.length < 6) {
+                status.textContent = '✗ At least 6 characters required';
+                status.classList.remove('success');
+                status.classList.add('error');
+                return false;
+            }
+            
+            if (!password.match(/[A-Z]/)) {
+                status.textContent = '✗ At least one uppercase letter required';
+                status.classList.remove('success');
+                status.classList.add('error');
+                return false;
+            }
+            
+            if (!password.match(/[0-9]/)) {
+                status.textContent = '✗ At least one number required';
+                status.classList.remove('success');
+                status.classList.add('error');
+                return false;
+            }
+            
+            status.textContent = '✓ Strong password';
+            status.classList.remove('error');
+            status.classList.add('success');
+            return true;
+        }
+        
+        function validateConfirmPassword() {
+            const password = document.getElementById('password').value;
+            const confirmPassword = document.getElementById('confirmPassword').value;
+            const status = document.getElementById('confirmPasswordStatus');
+            
+            if (!confirmPassword) {
+                status.textContent = '';
+                status.classList.remove('error', 'success');
+                return false;
+            }
+            
+            if (password !== confirmPassword) {
+                status.textContent = '✗ Passwords do not match';
+                status.classList.remove('success');
+                status.classList.add('error');
+                return false;
+            }
+            
+            status.textContent = '✓ Passwords match';
+            status.classList.remove('error');
+            status.classList.add('success');
+            return true;
+        }
+        
+        // Add event listeners
+        document.getElementById('email').addEventListener('blur', validateEmail);
+        document.getElementById('phone').addEventListener('blur', validatePhone);
+        document.getElementById('password').addEventListener('change', validatePassword);
+        document.getElementById('confirmPassword').addEventListener('change', validateConfirmPassword);
+        
+        registerForm.addEventListener('submit', async (e) => {
+            e.preventDefault();
+            
+            // Clear messages
+            errorMessage.classList.remove('show');
+            successMessage.classList.remove('show');
+            
+            // Validate all fields
+            const emailValid = await validateEmail();
+            const phoneValid = await validatePhone();
+            const passwordValid = validatePassword();
+            const confirmPasswordValid = validateConfirmPassword();
+            
+            if (!emailValid || !phoneValid || !passwordValid || !confirmPasswordValid) {
+                errorMessage.textContent = '✗ Please fix the errors above';
+                errorMessage.classList.add('show');
+                return;
+            }
+            
+            // Get form data
+            const name = document.getElementById('name').value;
+            const email = document.getElementById('email').value;
+            const phone_number = document.getElementById('phone').value;
+            const password = document.getElementById('password').value;
+            const confirm_password = document.getElementById('confirmPassword').value;
+            
+            // Disable button
+            registerBtn.disabled = true;
+            registerBtn.classList.add('loading');
+            registerBtn.textContent = 'Creating Account...';
+            
+            try {
+                const response = await fetch('/register', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                    },
+                    body: JSON.stringify({
+                        name: name,
+                        email: email,
+                        phone_number: phone_number,
+                        password: password,
+                        confirm_password: confirm_password
+                    })
+                });
+                
+                const data = await response.json();
+                
+                if (data.success) {
+                    successMessage.textContent = '✓ ' + data.message;
+                    successMessage.classList.add('show');
+                    
+                    // Redirect after 2 seconds
+                    setTimeout(() => {
+                        window.location.href = data.redirect;
+                    }, 2000);
+                } else {
+                    errorMessage.textContent = '✗ ' + data.message;
+                    errorMessage.classList.add('show');
+                    registerBtn.disabled = false;
+                    registerBtn.classList.remove('loading');
+                    registerBtn.textContent = 'Create Account';
+                }
+            } catch (error) {
+                errorMessage.textContent = '✗ An error occurred. Please try again.';
+                errorMessage.classList.add('show');
+                registerBtn.disabled = false;
+                registerBtn.classList.remove('loading');
+                registerBtn.textContent = 'Create Account';
+            }
+        });
+    </script>
+</body>
+</html>

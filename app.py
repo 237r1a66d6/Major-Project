@@ -1,6 +1,7 @@
 import os
-from flask import Flask, request, jsonify, render_template, send_from_directory
+from flask import Flask, request, jsonify, render_template, send_from_directory, redirect, url_for, session
 from flask_cors import CORS
+from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.utils import secure_filename
 import torch
 import torch.nn.functional as F
@@ -20,6 +21,7 @@ import matplotlib.cm as cm
 from models import create_model
 from gradcam_explainability import GradCAM, analyze_gradcam_regions
 from risk_classification import RiskClassifier
+from user_db import db, User, create_user, get_user_by_email, validate_email, validate_phone, user_exists
 
 app = Flask(__name__)
 CORS(app)
@@ -27,6 +29,43 @@ CORS(app)
 # Configuration
 with open('config.yaml', 'r') as f:
     config = yaml.safe_load(f)
+
+# Database Configuration
+app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///users.db'
+app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
+app.config['SECRET_KEY'] = 'your-secret-key-change-this-in-production'
+
+# Initialize database
+db.init_app(app)
+
+# Initialize Flask-Login
+login_manager = LoginManager()
+login_manager.init_app(app)
+login_manager.login_view = 'login'
+login_manager.login_message = 'Please log in to access this page.'
+
+@login_manager.user_loader
+def load_user(user_id):
+    """Load user by ID for Flask-Login"""
+    return User.query.get(int(user_id))
+
+@app.before_request
+def before_request():
+    """Redirect unauthenticated users to login on any page access"""
+    # Allow access to static files, login, register, and check-duplicate without authentication
+    allowed_paths = ['/login', '/register', '/static/', '/api/check-duplicate']
+    
+    # Check if current path is allowed
+    if request.path.startswith(tuple(allowed_paths)):
+        return
+    
+    # If user is not authenticated and trying to access protected resource
+    if not current_user.is_authenticated:
+        # If it's an API call, return 401
+        if request.path.startswith('/api/'):
+            return jsonify({'error': 'Unauthorized'}), 401
+        # Otherwise redirect to login
+        return redirect(url_for('register'))
 
 UPLOAD_FOLDER = Path(config['server']['upload_folder'])
 UPLOAD_FOLDER.mkdir(exist_ok=True)
@@ -336,12 +375,126 @@ def generate_visualization(image_path, prediction_result):
         image.save(buffer, format='PNG')
         return base64.b64encode(buffer.getvalue()).decode('utf-8')
 
+# ===================== LOGIN ROUTES =====================
+
+@app.route('/login', methods=['GET', 'POST'])
+def login():
+    """Handle user login"""
+    if current_user.is_authenticated:
+        return redirect(url_for('index'))
+    
+    if request.method == 'POST':
+        data = request.get_json()
+        email = data.get('email', '').strip()
+        password = data.get('password', '')
+        
+        # Validate input
+        if not email or not password:
+            return jsonify({'success': False, 'message': 'Email and password required'}), 400
+        
+        # Find user
+        user = get_user_by_email(email)
+        if user is None:
+            return jsonify({'success': False, 'message': 'Invalid email or password'}), 401
+        
+        # Check password
+        if not user.check_password(password):
+            return jsonify({'success': False, 'message': 'Invalid email or password'}), 401
+        
+        # Login user
+        login_user(user, remember=True)
+        user.update_last_login()
+        
+        return jsonify({
+            'success': True,
+            'message': 'Login successful',
+            'redirect': url_for('index')
+        })
+    
+    return render_template('login.html')
+
+@app.route('/register', methods=['GET', 'POST'])
+def register():
+    """Handle user registration"""
+    if current_user.is_authenticated:
+        return redirect(url_for('index'))
+    
+    if request.method == 'POST':
+        data = request.get_json()
+        name = data.get('name', '').strip()
+        email = data.get('email', '').strip()
+        phone_number = data.get('phone_number', '').strip()
+        password = data.get('password', '')
+        confirm_password = data.get('confirm_password', '')
+        
+        # Validate passwords match
+        if password != confirm_password:
+            return jsonify({'success': False, 'message': 'Passwords do not match'}), 400
+        
+        # Create user
+        user, messages = create_user(name, email, phone_number, password)
+        
+        if user is None:
+            return jsonify({'success': False, 'message': '; '.join(messages)}), 400
+        
+        # Auto-login after registration
+        login_user(user, remember=True)
+        
+        return jsonify({
+            'success': True,
+            'message': 'Registration successful',
+            'redirect': url_for('index')
+        })
+    
+    return render_template('register.html')
+
+@app.route('/logout')
+@login_required
+def logout():
+    """Handle user logout"""
+    logout_user()
+    return redirect(url_for('login'))
+
+@app.route('/api/current-user')
+@login_required
+def get_current_user():
+    """Get current logged-in user info"""
+    return jsonify(current_user.to_dict())
+
+@app.route('/api/check-duplicate', methods=['POST'])
+def check_duplicate():
+    """Check if email or phone already exists"""
+    data = request.get_json()
+    email = data.get('email', '').strip().lower()
+    phone = data.get('phone_number', '').strip()
+    
+    result = {
+        'email_exists': False,
+        'phone_exists': False,
+        'email_valid': True,
+        'phone_valid': True
+    }
+    
+    if email:
+        result['email_valid'] = validate_email(email)
+        if result['email_valid']:
+            result['email_exists'] = User.query.filter_by(email=email).first() is not None
+    
+    if phone:
+        result['phone_valid'] = validate_phone(phone)
+        if result['phone_valid']:
+            result['phone_exists'] = User.query.filter_by(phone_number=phone).first() is not None
+    
+    return jsonify(result)
+
 @app.route('/')
+@login_required
 def index():
     """Serve main page"""
     return render_template('index.html')
 
 @app.route('/api/predict', methods=['POST'])
+@login_required
 def predict():
     """API endpoint for prediction"""
     if model is None:
@@ -394,6 +547,10 @@ def predict():
         # Save prediction history
         save_prediction_history(filename, result)
         
+        # Increment user's prediction count
+        if current_user:
+            current_user.increment_predictions()
+        
         print("Success! Returning result")
         return jsonify(result)
     
@@ -404,6 +561,7 @@ def predict():
         return jsonify({'error': str(e)}), 500
 
 @app.route('/api/history', methods=['GET'])
+@login_required
 def get_history():
     """Get prediction history"""
     history_file = Path('prediction_history.json')
@@ -418,6 +576,7 @@ def get_history():
     return jsonify(history[-50:])
 
 @app.route('/api/stats', methods=['GET'])
+@login_required
 def get_stats():
     """Get prediction statistics"""
     history_file = Path('prediction_history.json')
@@ -454,6 +613,7 @@ def get_stats():
     return jsonify(stats)
 
 @app.route('/api/model-info', methods=['GET'])
+@login_required
 def get_model_info():
     """Get model information"""
     if model is None:
@@ -469,11 +629,13 @@ def get_model_info():
     return jsonify(info)
 
 @app.route('/uploads/<filename>')
+@login_required
 def uploaded_file(filename):
     """Serve uploaded files"""
     return send_from_directory(UPLOAD_FOLDER, filename)
 
 @app.route('/api/analyze-dataset', methods=['GET'])
+@login_required
 def analyze_dataset():
     """Run dataset analysis"""
     try:
@@ -521,6 +683,11 @@ if __name__ == '__main__':
     print("Starting Comprehensive Uvular Disease Detection Server...")
     print(f"Device: {device}")
     
+    # Initialize database
+    with app.app_context():
+        db.create_all()
+        print("✓ Database initialized")
+    
     # Load model
     if load_model():
         print("\n" + "="*60)
@@ -532,6 +699,7 @@ if __name__ == '__main__':
         print("  ✓ Grad-CAM Explainability")
         print("  ✓ Multi-Level Risk Assessment")
         print("  ✓ Dataset Analysis API")
+        print("  ✓ User Login & Registration")
         print("="*60 + "\n")
         
         app.run(

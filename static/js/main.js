@@ -6,6 +6,7 @@ let currentResults = null;
 document.addEventListener('DOMContentLoaded', function() {
     console.log('Page loaded, initializing...');
     try {
+        loadCurrentUser();
         initializeUpload();
         loadModelInfo();
         console.log('✓ Initialization complete');
@@ -13,6 +14,29 @@ document.addEventListener('DOMContentLoaded', function() {
         console.error('Initialization error:', error);
     }
 });
+
+// Load current user information
+async function loadCurrentUser() {
+    try {
+        const response = await fetch('/api/current-user');
+        if (!response.ok) {
+            console.error('Failed to load user info');
+            return;
+        }
+        
+        const user = await response.json();
+        
+        // Update user display
+        document.getElementById('userName').textContent = user.name.split(' ')[0];
+        document.getElementById('userFullName').textContent = user.name;
+        document.getElementById('userEmail').textContent = user.email;
+        document.getElementById('userPhone').textContent = user.phone_number;
+        
+        console.log('✓ User info loaded:', user.name);
+    } catch (error) {
+        console.error('Error loading user info:', error);
+    }
+}
 
 // Navigation
 function showSection(sectionName, event) {

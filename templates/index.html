@@ -31,6 +31,23 @@
                     <button class="nav-btn" onclick="showSection('about', event)">
                         <i class="fas fa-info-circle"></i> About
                     </button>
+                    <div class="profile-menu-container">
+                        <div class="user-info" id="userInfo">
+                            <i class="fas fa-user-circle user-profile-icon"></i>
+                            <span class="user-name" id="userName">User</span>
+                            <div class="dropdown-menu">
+                                <div class="user-details">
+                                    <p><strong id="userFullName">Name</strong></p>
+                                    <p style="font-size: 12px; color: #999;" id="userEmail">email@example.com</p>
+                                    <p style="font-size: 12px; color: #999;" id="userPhone">+1 (555) 123-4567</p>
+                                </div>
+                                <hr>
+                                <a href="/logout" class="logout-btn">
+                                    <i class="fas fa-sign-out-alt"></i> Logout
+                                </a>
+                            </div>
+                        </div>
+                    </div>
                 </nav>
             </div>
         </div>
