@@ -1,5 +1,5 @@
 import os
-from flask import Flask, request, jsonify, render_template, send_from_directory, redirect, url_for, session
+from flask import Flask, request, jsonify, render_template, send_from_directory, redirect, url_for, session, send_file
 from flask_cors import CORS
 from flask_login import LoginManager, login_user, logout_user, login_required, current_user
 from werkzeug.utils import secure_filename
@@ -13,15 +13,26 @@ import json
 from datetime import datetime
 import io
 import base64
+import textwrap
 import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend
 import matplotlib.pyplot as plt
 import matplotlib.cm as cm
+from reportlab.lib.pagesizes import A4
+from reportlab.pdfgen import canvas
 
 from models import create_model
 from gradcam_explainability import GradCAM, analyze_gradcam_regions
 from risk_classification import RiskClassifier
-from user_db import db, User, create_user, get_user_by_email, validate_email, validate_phone, user_exists
+from user_db import (
+    db,
+    User,
+    create_user,
+    get_user_by_email,
+    validate_email,
+    validate_phone,
+    ensure_user_schema,
+)
 
 app = Flask(__name__)
 CORS(app)
@@ -33,7 +44,10 @@ with open('config.yaml', 'r') as f:
 # Database Configuration
 app.config['SQLALCHEMY_DATABASE_URI'] = 'sqlite:///users.db'
 app.config['SQLALCHEMY_TRACK_MODIFICATIONS'] = False
-app.config['SECRET_KEY'] = 'your-secret-key-change-this-in-production'
+# Rotate secret key to invalidate stale sessions and force fresh auth flow.
+app.config['SECRET_KEY'] = os.environ.get('APP_SECRET_KEY', 'uvular-auth-v2-force-fresh-session-2026')
+# Disable static file caching in development so frontend changes appear immediately.
+app.config['SEND_FILE_MAX_AGE_DEFAULT'] = 0
 
 # Initialize database
 db.init_app(app)
@@ -48,6 +62,13 @@ login_manager.login_message = 'Please create an account to access this page.'
 def load_user(user_id):
     """Load user by ID for Flask-Login"""
     return User.query.get(int(user_id))
+
+@login_manager.unauthorized_handler
+def unauthorized():
+    """Return JSON for API calls and redirect pages to register."""
+    if request.path.startswith('/api/'):
+        return jsonify({'error': 'Unauthorized'}), 401
+    return redirect(url_for('register'))
 
 UPLOAD_FOLDER = Path(config['server']['upload_folder'])
 UPLOAD_FOLDER.mkdir(exist_ok=True)
@@ -309,6 +330,66 @@ def save_prediction_history(filename, result):
     with open(history_file, 'w') as f:
         json.dump(history, f, indent=2)
 
+
+def _draw_wrapped_text(pdf, text, x, y, max_chars=95, line_height=16):
+    """Draw wrapped text and return updated y position."""
+    if text is None:
+        return y
+    lines = textwrap.wrap(str(text), width=max_chars) or [""]
+    for line in lines:
+        pdf.drawString(x, y, line)
+        y -= line_height
+    return y
+
+
+def _build_ai_explanation(result):
+    """Build a clinician-friendly explanation of how AI reached the decision."""
+    probs = result.get('probabilities', {})
+    normal_prob = float(probs.get('Normal', 0.0))
+    phar_prob = float(probs.get('Pharyngitis', 0.0))
+    confidence = float(result.get('confidence', 0.0))
+    prediction = result.get('prediction', 'Unknown')
+
+    explanation = []
+    explanation.append(
+        f"The model predicted '{prediction}' with confidence {confidence * 100:.2f}%."
+    )
+    explanation.append(
+        f"Class probabilities: Normal {normal_prob * 100:.2f}%, Pharyngitis {phar_prob * 100:.2f}%."
+    )
+
+    margin = abs(normal_prob - phar_prob)
+    explanation.append(
+        f"Decision margin between classes is {margin * 100:.2f}%, which indicates "
+        + ("a clear separation." if margin >= 0.2 else "a close/uncertain case.")
+    )
+
+    risk = result.get('risk_assessment', {}) or {}
+    if risk:
+        risk_level = risk.get('risk_level', 'Unknown')
+        risk_score = risk.get('risk_score', 'N/A')
+        danger_prob = risk.get('danger_probability', 0)
+        explanation.append(
+            f"Risk analysis: level '{risk_level}', score {risk_score}, danger probability {float(danger_prob) * 100:.2f}%."
+        )
+
+    region = result.get('region_analysis', {}) or {}
+    if region:
+        coverage = region.get('coverage_percentage')
+        attn = region.get('attention_pattern', {}) or {}
+        cx = attn.get('center_x')
+        cy = attn.get('center_y')
+        if coverage is not None:
+            explanation.append(
+                f"Grad-CAM attention coverage is {float(coverage):.2f}% of the image, highlighting diagnostically relevant regions."
+            )
+        if cx is not None and cy is not None:
+            explanation.append(
+                f"Main attention hotspot is centered around ({float(cx):.1f}%, {float(cy):.1f}%) in the image."
+            )
+
+    return explanation
+
 def generate_visualization(image_path, prediction_result):
     """Generate visualization with prediction overlay"""
     try:
@@ -367,15 +448,16 @@ def login():
     
     if request.method == 'POST':
         data = request.get_json()
-        email = data.get('email', '').strip()
+        email = data.get('email', '').strip().lower()
         password = data.get('password', '')
         
         # Validate input
         if not email or not password:
             return jsonify({'success': False, 'message': 'Email and password required'}), 400
-        
-        # Find user
+
+        # Find user by email.
         user = get_user_by_email(email)
+
         if user is None:
             return jsonify({'success': False, 'message': 'Invalid email or password'}), 401
         
@@ -383,8 +465,9 @@ def login():
         if not user.check_password(password):
             return jsonify({'success': False, 'message': 'Invalid email or password'}), 401
         
-        # Login user
-        login_user(user, remember=True)
+        # Login user (session-only; user must re-enter details next browser session)
+        login_user(user, remember=False)
+        session['details_collected'] = True
         user.update_last_login()
         
         return jsonify({
@@ -419,8 +502,9 @@ def register():
         if user is None:
             return jsonify({'success': False, 'message': '; '.join(messages)}), 400
         
-        # Auto-login after registration
-        login_user(user, remember=True)
+        # Auto-login after registration (session-only)
+        login_user(user, remember=False)
+        session['details_collected'] = True
         
         return jsonify({
             'success': True,
@@ -435,6 +519,7 @@ def register():
 def logout():
     """Handle user logout"""
     logout_user()
+    session.pop('details_collected', None)
     return redirect(url_for('register'))
 
 @app.route('/api/current-user')
@@ -443,9 +528,16 @@ def get_current_user():
     """Get current logged-in user info"""
     return jsonify(current_user.to_dict())
 
+@app.route('/api/auth-status')
+def auth_status():
+    """Get authentication status for frontend guards."""
+    if current_user.is_authenticated:
+        return jsonify({'authenticated': True, 'user': current_user.to_dict()})
+    return jsonify({'authenticated': False})
+
 @app.route('/api/check-duplicate', methods=['POST'])
 def check_duplicate():
-    """Check if email or phone already exists"""
+    """Check if email or phone already exists."""
     data = request.get_json()
     email = data.get('email', '').strip().lower()
     phone = data.get('phone_number', '').strip()
@@ -470,7 +562,6 @@ def check_duplicate():
     return jsonify(result)
 
 @app.route('/')
-@login_required
 def index():
     """Serve main page"""
     return render_template('index.html')
@@ -661,6 +752,115 @@ def analyze_dataset():
     
     return jsonify(stats)
 
+
+@app.route('/api/report/pdf', methods=['POST'])
+@login_required
+def generate_pdf_report():
+    """Generate a formatted PDF report with patient and AI explanation details."""
+    data = request.get_json() or {}
+    result = data.get('result') or {}
+
+    if not result:
+        return jsonify({'error': 'No result payload provided'}), 400
+
+    now_str = datetime.now().strftime('%Y-%m-%d %H:%M:%S')
+    filename = data.get('filename') or f"diagnosis_report_{int(datetime.now().timestamp())}.pdf"
+    if not filename.lower().endswith('.pdf'):
+        filename = f"{filename}.pdf"
+
+    buffer = io.BytesIO()
+    pdf = canvas.Canvas(buffer, pagesize=A4)
+    width, height = A4
+
+    y = height - 50
+    pdf.setFont('Helvetica-Bold', 18)
+    pdf.drawString(40, y, 'Uvular Disease Detection - Diagnostic Report')
+
+    y -= 28
+    pdf.setFont('Helvetica', 11)
+    pdf.drawString(40, y, f"Generated at: {now_str}")
+
+    y -= 18
+    pdf.drawString(40, y, f"Patient/User Name: {current_user.name}")
+
+    y -= 16
+    pdf.drawString(40, y, f"Registered Email: {current_user.email}")
+
+    y -= 16
+    pdf.drawString(40, y, f"Phone Number: {current_user.phone_number}")
+
+    y -= 24
+    pdf.setFont('Helvetica-Bold', 13)
+    pdf.drawString(40, y, 'Prediction Summary')
+
+    y -= 18
+    pdf.setFont('Helvetica', 11)
+    prediction = result.get('prediction', 'Unknown')
+    confidence = float(result.get('confidence', 0.0))
+    probs = result.get('probabilities', {})
+    pdf.drawString(40, y, f"Diagnosis: {prediction}")
+
+    y -= 16
+    pdf.drawString(40, y, f"Confidence: {confidence * 100:.2f}%")
+
+    y -= 16
+    pdf.drawString(
+        40,
+        y,
+        f"Probabilities -> Normal: {float(probs.get('Normal', 0.0)) * 100:.2f}% | "
+        f"Pharyngitis: {float(probs.get('Pharyngitis', 0.0)) * 100:.2f}%",
+    )
+
+    risk = result.get('risk_assessment', {}) or {}
+    if risk:
+        y -= 16
+        pdf.drawString(40, y, f"Risk Level: {risk.get('risk_level', 'Unknown')}")
+
+        y -= 16
+        pdf.drawString(40, y, f"Risk Score: {risk.get('risk_score', 'N/A')}")
+
+    y -= 24
+    pdf.setFont('Helvetica-Bold', 13)
+    pdf.drawString(40, y, 'How the AI identified this case')
+
+    y -= 18
+    pdf.setFont('Helvetica', 11)
+    explanations = _build_ai_explanation(result)
+    for idx, item in enumerate(explanations, start=1):
+        if y < 90:
+            pdf.showPage()
+            y = height - 50
+            pdf.setFont('Helvetica', 11)
+        y = _draw_wrapped_text(pdf, f"{idx}. {item}", 50, y, max_chars=95, line_height=15)
+        y -= 2
+
+    recommendation = (risk or {}).get('clinical_recommendation')
+    if recommendation:
+        y -= 10
+        if y < 90:
+            pdf.showPage()
+            y = height - 50
+        pdf.setFont('Helvetica-Bold', 12)
+        pdf.drawString(40, y, 'Clinical Recommendation')
+        y -= 16
+        pdf.setFont('Helvetica', 11)
+        y = _draw_wrapped_text(pdf, recommendation, 50, y, max_chars=95, line_height=15)
+
+    y -= 20
+    if y < 70:
+        pdf.showPage()
+        y = height - 50
+    pdf.setFont('Helvetica-Oblique', 9)
+    pdf.drawString(
+        40,
+        y,
+        'Disclaimer: This AI result is a decision-support output and not a substitute for professional medical diagnosis.',
+    )
+
+    pdf.save()
+    buffer.seek(0)
+    return send_file(buffer, as_attachment=True, download_name=filename, mimetype='application/pdf')
+
 if __name__ == '__main__':
     print("Starting Comprehensive Uvular Disease Detection Server...")
     print(f"Device: {device}")
@@ -668,6 +868,7 @@ if __name__ == '__main__':
     # Initialize database
     with app.app_context():
         db.create_all()
+        ensure_user_schema()
         print("✓ Database initialized")
     
     # Load model

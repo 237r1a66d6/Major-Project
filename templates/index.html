@@ -4,7 +4,7 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Uvular Disease Detection - AI-Powered Diagnosis</title>
-    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v='20260323-2') }}">
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
     <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
@@ -31,7 +31,11 @@
                     <button class="nav-btn" onclick="showSection('about', event)">
                         <i class="fas fa-info-circle"></i> About
                     </button>
-                    <div class="profile-menu-container">
+                    <div class="auth-actions" id="authActions">
+                        <a href="/register" class="auth-btn auth-register">Register</a>
+                        <a href="/login" class="auth-btn auth-login">Login</a>
+                    </div>
+                    <div class="profile-menu-container" id="profileMenuContainer" style="display: none;">
                         <div class="user-info" id="userInfo">
                             <i class="fas fa-user-circle user-profile-icon"></i>
                             <span class="user-name" id="userName">User</span>
@@ -277,6 +281,6 @@
         </div>
     </footer>
 
-    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+    <script src="{{ url_for('static', filename='js/main.js', v='20260323-2') }}"></script>
 </body>
 </html>

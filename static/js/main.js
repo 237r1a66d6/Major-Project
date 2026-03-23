@@ -17,14 +17,29 @@ document.addEventListener('DOMContentLoaded', function() {
 
 // Load current user information
 async function loadCurrentUser() {
+    const authActions = document.getElementById('authActions');
+    const profileMenuContainer = document.getElementById('profileMenuContainer');
+
     try {
-        const response = await fetch('/api/current-user');
+        const response = await fetch('/api/auth-status', { cache: 'no-store' });
         if (!response.ok) {
             console.error('Failed to load user info');
+            if (authActions) authActions.style.display = 'flex';
+            if (profileMenuContainer) profileMenuContainer.style.display = 'none';
             return;
         }
-        
-        const user = await response.json();
+
+        const auth = await response.json();
+        if (!auth.authenticated || !auth.user) {
+            if (authActions) authActions.style.display = 'flex';
+            if (profileMenuContainer) profileMenuContainer.style.display = 'none';
+            return;
+        }
+
+        const user = auth.user;
+
+        if (authActions) authActions.style.display = 'none';
+        if (profileMenuContainer) profileMenuContainer.style.display = 'flex';
         
         // Update user display
         document.getElementById('userName').textContent = user.name.split(' ')[0];
@@ -35,6 +50,29 @@ async function loadCurrentUser() {
         console.log('✓ User info loaded:', user.name);
     } catch (error) {
         console.error('Error loading user info:', error);
+        if (authActions) authActions.style.display = 'flex';
+        if (profileMenuContainer) profileMenuContainer.style.display = 'none';
+    }
+}
+
+async function ensureAuthenticatedForUpload() {
+    try {
+        const response = await fetch('/api/auth-status', { cache: 'no-store' });
+        if (!response.ok) {
+            window.location.href = '/register';
+            return false;
+        }
+
+        const auth = await response.json();
+        if (!auth.authenticated) {
+            window.location.href = '/register';
+            return false;
+        }
+        return true;
+    } catch (error) {
+        console.error('Auth check failed:', error);
+        window.location.href = '/register';
+        return false;
     }
 }
 
@@ -102,13 +140,26 @@ function initializeUpload() {
     }
     
     // Click to upload (but not when clicking on the browse button)
-    uploadArea.addEventListener('click', (e) => {
+    uploadArea.addEventListener('click', async (e) => {
         console.log('Upload area clicked');
         // Don't trigger if clicking on the label/button itself
         if (e.target.tagName !== 'LABEL' && e.target.tagName !== 'INPUT') {
+            const ok = await ensureAuthenticatedForUpload();
+            if (!ok) return;
             fileInput.click();
         }
     });
+
+    // Intercept label-based browse click and enforce auth first.
+    const browseLabel = document.querySelector('label[for="fileInput"]');
+    if (browseLabel) {
+        browseLabel.addEventListener('click', async (e) => {
+            e.preventDefault();
+            const ok = await ensureAuthenticatedForUpload();
+            if (!ok) return;
+            fileInput.click();
+        });
+    }
     
     // File input change
     fileInput.addEventListener('change', handleFileSelect);
@@ -135,15 +186,20 @@ function initializeUpload() {
         }
     });
     
-    uploadArea.addEventListener('drop', (e) => {
+    uploadArea.addEventListener('drop', async (e) => {
         console.log('Drop event triggered');
         e.preventDefault();
         uploadArea.classList.remove('drag-over');
-        
-        const files = e.dataTransfer.files;
-        console.log('Files dropped:', files.length);
-        if (files.length > 0) {
-            handleFile(files[0]);
+
+        // Capture files before any await; DataTransfer can be lost after async gaps.
+        const droppedFiles = Array.from(e.dataTransfer?.files || []);
+        console.log('Files dropped:', droppedFiles.length);
+
+        const ok = await ensureAuthenticatedForUpload();
+        if (!ok) return;
+
+        if (droppedFiles.length > 0) {
+            handleFile(droppedFiles[0]);
         }
     });
     
@@ -206,6 +262,9 @@ function resetUpload() {
 
 // Analysis
 async function analyzeImage() {
+    const ok = await ensureAuthenticatedForUpload();
+    if (!ok) return;
+
     if (!currentFile) {
         alert('Please select an image first');
         return;
@@ -876,25 +935,51 @@ async function loadModelInfo() {
 }
 
 // Download Results
-function downloadResults() {
+async function downloadResults() {
     if (!currentResults) {
         alert('No results to download');
         return;
     }
-    
-    const report = {
-        timestamp: new Date().toISOString(),
-        diagnosis: currentResults.prediction,
-        confidence: currentResults.confidence,
-        risk_level: currentResults.risk_level,
-        probabilities: currentResults.probabilities
-    };
-    
-    const dataStr = "data:text/json;charset=utf-8," + encodeURIComponent(JSON.stringify(report, null, 2));
-    const downloadAnchor = document.createElement('a');
-    downloadAnchor.setAttribute("href", dataStr);
-    downloadAnchor.setAttribute("download", `diagnosis_report_${Date.now()}.json`);
-    document.body.appendChild(downloadAnchor);
-    downloadAnchor.click();
-    downloadAnchor.remove();
+
+    try {
+        const response = await fetch('/api/report/pdf', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                result: currentResults,
+                filename: `diagnosis_report_${Date.now()}.pdf`
+            })
+        });
+
+        if (response.status === 401) {
+            window.location.href = '/register';
+            return;
+        }
+
+        if (!response.ok) {
+            let errorMsg = 'Failed to generate PDF report';
+            try {
+                const err = await response.json();
+                errorMsg = err.error || errorMsg;
+            } catch (e) {
+                // ignore JSON parse failure and keep default message
+            }
+            throw new Error(errorMsg);
+        }
+
+        const blob = await response.blob();
+        const url = window.URL.createObjectURL(blob);
+        const downloadAnchor = document.createElement('a');
+        downloadAnchor.href = url;
+        downloadAnchor.download = `diagnosis_report_${Date.now()}.pdf`;
+        document.body.appendChild(downloadAnchor);
+        downloadAnchor.click();
+        downloadAnchor.remove();
+        window.URL.revokeObjectURL(url);
+    } catch (error) {
+        console.error('Error downloading PDF report:', error);
+        alert(`Could not generate PDF report: ${error.message}`);
+    }
 }
