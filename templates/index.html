@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Uvular Disease Detection - AI-Powered Diagnosis</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+</head>
+<body>
+    <!-- Header -->
+    <header class="header">
+        <div class="container">
+            <div class="header-content">
+                <div class="logo">
+                    <i class="fas fa-stethoscope"></i>
+                    <h1>Uvular Disease Detection</h1>
+                </div>
+                <nav class="nav">
+                    <button class="nav-btn active" onclick="showSection('upload', event)">
+                        <i class="fas fa-upload"></i> Upload
+                    </button>
+                    <button class="nav-btn" onclick="showSection('history', event)">
+                        <i class="fas fa-history"></i> History
+                    </button>
+                    <button class="nav-btn" onclick="showSection('stats', event)">
+                        <i class="fas fa-chart-bar"></i> Statistics
+                    </button>
+                    <button class="nav-btn" onclick="showSection('about', event)">
+                        <i class="fas fa-info-circle"></i> About
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <!-- Main Content -->
+    <main class="main-content">
+        <div class="container">
+            <!-- Upload Section -->
+            <section id="upload-section" class="section active">
+                <div class="section-header">
+                    <h2>Upload Medical Image</h2>
+                    <p>Upload a pharyngeal image for AI-powered analysis and diagnosis</p>
+                </div>
+
+                <div class="upload-area" id="uploadArea">
+                    <div class="upload-content">
+                        <i class="fas fa-cloud-upload-alt upload-icon"></i>
+                        <h3>Drag & Drop Image Here</h3>
+                        <p>or</p>
+                        <label for="fileInput" class="btn btn-primary" style="pointer-events: auto;">
+                            <i class="fas fa-folder-open"></i> Browse Files
+                        </label>
+                        <input type="file" id="fileInput" accept="image/*" style="display: none;">
+                        <p class="upload-info">Supported formats: PNG, JPG, JPEG, BMP (Max 16MB)</p>
+                    </div>
+                </div>
+
+                <div id="previewSection" class="preview-section" style="display: none;">
+                    <div class="preview-card">
+                        <h3>Image Preview</h3>
+                        <div class="image-preview">
+                            <img id="previewImage" src="" alt="Preview">
+                        </div>
+                        <button class="btn btn-success" onclick="analyzeImage()">
+                            <i class="fas fa-brain"></i> Analyze Image
+                        </button>
+                        <button class="btn btn-secondary" onclick="resetUpload()">
+                            <i class="fas fa-redo"></i> Upload Another
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Loading Indicator -->
+                <div id="loadingIndicator" class="loading-indicator" style="display: none;">
+                    <div class="spinner"></div>
+                    <p>Analyzing image with AI...</p>
+                </div>
+
+                <!-- Results Section -->
+                <div id="resultsSection" class="results-section" style="display: none;">
+                    <div class="results-card">
+                        <h3>Analysis Results</h3>
+                        
+                        <div class="result-visualization">
+                            <img id="resultImage" src="" alt="Result">
+                        </div>
+
+                        <!-- Grad-CAM Explainability Section -->
+                        <div id="gradcamSection" class="gradcam-section" style="display: none;">
+                            <h4><i class="fas fa-eye"></i> AI Explanation (Grad-CAM)</h4>
+                            <p class="section-description">Visual explanation showing what regions the AI focused on during analysis</p>
+                            <div class="gradcam-visualization">
+                                <img id="gradcamImage" src="" alt="Grad-CAM Heatmap">
+                            </div>
+                            <div class="region-analysis">
+                                <div class="region-stat">
+                                    <span class="stat-label">Attention Coverage:</span>
+                                    <span id="coveragePercent" class="stat-value">-</span>
+                                </div>
+                                <div class="region-stat">
+                                    <span class="stat-label">Focus Pattern:</span>
+                                    <span id="focusPattern" class="stat-value">-</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="result-details">
+                            <div class="result-item diagnosis">
+                                <div class="result-label">Diagnosis:</div>
+                                <div class="result-value" id="diagnosis">-</div>
+                            </div>
+
+                            <div class="result-item confidence">
+                                <div class="result-label">Confidence:</div>
+                                <div class="result-value">
+                                    <span id="confidenceValue">-</span>
+                                    <div class="confidence-bar">
+                                        <div id="confidenceProgress" class="confidence-progress"></div>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="result-item risk">
+                                <div class="result-label">Risk Assessment:</div>
+                                <div class="risk-details">
+                                    <div id="riskLevel" class="result-value risk-badge">-</div>
+                                    <div id="riskScore" class="risk-score">Score: <span>-</span>/5</div>
+                                    <div id="dangerProb" class="danger-probability">Danger Probability: <span>-</span></div>
+                                </div>
+                            </div>
+
+                            <div class="probabilities-chart">
+                                <h4>Class Probabilities</h4>
+                                <div class="probability-item">
+                                    <span>Normal</span>
+                                    <div class="probability-bar">
+                                        <div id="normalProb" class="probability-fill normal"></div>
+                                    </div>
+                                    <span id="normalProbValue">0%</span>
+                                </div>
+                                <div class="probability-item">
+                                    <span>Pharyngitis</span>
+                                    <div class="probability-bar">
+                                        <div id="pharyngitisProb" class="probability-fill pharyngitis"></div>
+                                    </div>
+                                    <span id="pharyngitisProbValue">0%</span>
+                                </div>
+                            </div>
+
+                            <div class="recommendations">
+                                <h4><i class="fas fa-lightbulb"></i> Recommendations</h4>
+                                <div id="recommendations"></div>
+                            </div>
+                        </div>
+
+                        <div class="result-actions">
+                            <button class="btn btn-primary" onclick="downloadResults()">
+                                <i class="fas fa-download"></i> Download Report
+                            </button>
+                            <button class="btn btn-secondary" onclick="resetUpload()">
+                                <i class="fas fa-redo"></i> Analyze Another
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- History Section -->
+            <section id="history-section" class="section">
+                <div class="section-header">
+                    <h2>Prediction History</h2>
+                    <p>View past diagnoses and analysis results</p>
+                </div>
+                <div id="historyContent" class="history-content">
+                    <div class="loading-indicator">
+                        <div class="spinner"></div>
+                        <p>Loading history...</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Statistics Section -->
+            <section id="stats-section" class="section">
+                <div class="section-header">
+                    <h2>Analysis Statistics</h2>
+                    <p>Overview of all diagnoses performed</p>
+                </div>
+                <div id="statsContent" class="stats-content">
+                    <div class="loading-indicator">
+                        <div class="spinner"></div>
+                        <p>Loading statistics...</p>
+                    </div>
+                </div>
+            </section>
+
+            <!-- About Section -->
+            <section id="about-section" class="section">
+                <div class="section-header">
+                    <h2>About This System</h2>
+                </div>
+                <div class="about-content">
+                    <div class="about-card">
+                        <i class="fas fa-brain"></i>
+                        <h3>Deep Learning Technology</h3>
+                        <p>Utilizes state-of-the-art convolutional neural networks including ResNet50, EfficientNet-B3, and DenseNet121 for accurate disease detection.</p>
+                    </div>
+                    <div class="about-card">
+                        <i class="fas fa-microscope"></i>
+                        <h3>Early Diagnosis</h3>
+                        <p>Enables early detection of pharyngitis and uvular diseases, allowing for timely medical intervention and better patient outcomes.</p>
+                    </div>
+                    <div class="about-card">
+                        <i class="fas fa-chart-line"></i>
+                        <h3>High Accuracy</h3>
+                        <p>Trained on comprehensive medical image datasets with advanced augmentation techniques to achieve high diagnostic accuracy.</p>
+                    </div>
+                    <div class="about-card">
+                        <i class="fas fa-shield-alt"></i>
+                        <h3>Reliable Analysis</h3>
+                        <p>Provides confidence scores and risk assessments to support medical professionals in making informed decisions.</p>
+                    </div>
+                </div>
+
+                <div class="model-info">
+                    <h3>Model Information</h3>
+                    <div id="modelInfo" class="info-grid">
+                        <div class="info-item">
+                            <strong>Architecture:</strong> <span id="modelArch">Loading...</span>
+                        </div>
+                        <div class="info-item">
+                            <strong>Device:</strong> <span id="modelDevice">Loading...</span>
+                        </div>
+                        <div class="info-item">
+                            <strong>Classes:</strong> <span id="modelClasses">Loading...</span>
+                        </div>
+                        <div class="info-item">
+                            <strong>Input Size:</strong> <span id="modelInputSize">Loading...</span>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="disclaimer">
+                    <h4><i class="fas fa-exclamation-triangle"></i> Medical Disclaimer</h4>
+                    <p>This system is designed as a diagnostic aid and should not replace professional medical judgment. Always consult with qualified healthcare professionals for medical advice, diagnosis, and treatment.</p>
+                </div>
+            </section>
+        </div>
+    </main>
+
+    <!-- Footer -->
+    <footer class="footer">
+        <div class="container">
+            <p>&copy; 2026 Uvular Disease Detection System. All rights reserved.</p>
+            <p>AI-Powered Medical Diagnosis | Deep Learning Technology</p>
+            <p>Made by Gautam,Rajasree,Karthikeyini | CMR Teechnical Campus</p>
+        </div>
+    </footer>
+
+    <script src="{{ url_for('static', filename='js/main.js') }}"></script>
+</body>
+</html>

@@ -1,0 +1,53 @@
+# Dataset Configuration
+dataset:
+  name: "pharyngitis-images-dataset"
+  kaggle_dataset: "bebeaa/pharyngitis-images-dataset"
+  data_dir: "data/raw"
+  processed_dir: "data/processed"
+  train_split: 0.7
+  val_split: 0.15
+  test_split: 0.15
+
+# Image Configuration
+image:
+  size: [224, 224]
+  channels: 3
+  normalization:
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+
+# Model Configuration
+model:
+  architectures:
+    - "resnet50"
+    - "efficientnet_b3"
+    - "densenet121"
+  num_classes: 2  # Pharyngitis (positive) vs Normal (negative)
+  pretrained: true
+  dropout: 0.3
+
+# Training Configuration
+training:
+  batch_size: 32
+  epochs: 50
+  learning_rate: 0.001
+  optimizer: "adam"
+  scheduler: "reduce_on_plateau"
+  patience: 7
+  early_stopping: 10
+  use_augmentation: true
+
+# Server Configuration
+server:
+  host: "127.0.0.1"
+  port: 5000
+  debug: false
+  upload_folder: "uploads"
+  model_path: "models/best_model.pth"
+
+# Paths
+paths:
+  models: "models"
+  logs: "logs"
+  results: "results"
+  visualizations: "visualizations"
